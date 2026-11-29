@@ -1,11 +1,11 @@
 {# Three-column page layout: optional left sidebar, main panel, optional right sidebar #}
 
-{% macro page_layout(left=None, main=None, right=None, class='') %}
+{% macro page_layout(left=None, main=None, right=None, class='', flush_left=False) %}
 <div class="page-layout {{ class }}"
      {% if left %}data-has-left="1"{% endif %}
      {% if right %}data-has-right="1"{% endif %}>
   {% if left %}
-  <aside class="page-sidebar page-sidebar-left">
+  <aside class="page-sidebar page-sidebar-left{% if flush_left %} page-sidebar-flush{% endif %}">
     {{ left }}
   </aside>
   {% endif %}
