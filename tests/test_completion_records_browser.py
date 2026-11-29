@@ -92,3 +92,55 @@ async def test_actual_card_lists_revisions_after_worker_closes(operator_server, 
     finally:
         await manager.close()
         await browser.close()
+
+
+@pytest.mark.skipif(not _browser_executable(), reason="managed Chromium is not installed")
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+@pytest.mark.asyncio
+async def test_long_results_scroll_to_end(operator_server, tmp_path, width, height):
+    app, base = operator_server
+    card = app.state.ctx.store.create_card(CardCreate(title="Long results " + "title" * 40))
+    user = app.state.ctx.require_service("users").get("local")
+    with httpx.Client(base_url=base, headers={"Authorization": "Bearer " + user.cli_token}) as client:
+        for index in range(21):
+            response = client.post(f"/api/cards/{card.id}/completion-records", json=envelope(
+                title=f"Result {index}", summary="Long summary. " * 100,
+                sections=[{"heading": "Long report", "content": "Paragraph of report content.\n\n" * 100 + "END OF REPORT"}]),
+                headers={"Idempotency-Key": f"scroll-result-{index}"})
+            assert response.status_code == 201, response.text
+            record_id = response.json()["record_id"]
+    browser = BrowserManager(tmp_path / "browser")
+    manager = BrowserSessionManager(browser, instance_id="results-scroll-test")
+    scope = BrowserScope("user:local", "scroll-test", "results-scroll-test")
+    try:
+        await manager.attach(scope, url=f"{base}/results?card_id={card.id}&record={record_id}", width=width, height=height)
+        page = manager.resolve(scope).page
+
+        async def wait_for(expression):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if await page.evaluate(expression):
+                    return
+                await asyncio.sleep(.05)
+            pytest.fail(expression)
+
+        for suffix in (f"&record={record_id}", ""):
+            await manager.open(scope, url=f"{base}/results?card_id={card.id}{suffix}")
+            await wait_for("!!document.querySelector('[data-result-id]')")
+            if suffix:
+                await wait_for("document.querySelector('.card-markdown').textContent.includes('END OF REPORT')")
+            assert await page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert await page.evaluate("!!document.querySelector('.page-main')"), "Results need a shell scroll container"
+            assert await page.evaluate("document.querySelector('.page-main').scrollHeight > document.querySelector('.page-main').clientHeight")
+            # Real wheel input must move the page's scroller, with the shell fixed.
+            await manager.scroll(scope, selector=".page-main", delta_y=600)
+            await wait_for("document.querySelector('.page-main').scrollTop > 0")
+            await manager.scroll(scope, selector=".page-main", delta_y=100000)
+            await wait_for("(() => {const e=document.querySelector('.page-main'); return e.scrollTop + e.clientHeight >= e.scrollHeight - 2})()")
+            assert await page.evaluate("(() => {const r=document.querySelector('aside[aria-label=\"Separately recorded acceptance\"]').getBoundingClientRect(); return r.bottom <= innerHeight && r.bottom > 0})()")
+            assert await page.evaluate("scrollY === 0")
+            if not suffix:
+                assert await page.evaluate("document.querySelector('nav[aria-label=\"Result pages\"] a').textContent") == "Older results"
+    finally:
+        await manager.close()
+        await browser.close()

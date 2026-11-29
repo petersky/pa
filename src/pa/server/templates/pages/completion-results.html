@@ -1,3 +1,5 @@
+{% from 'macros/layout.html' import page_layout %}
+{% set main %}
 <section class="completion-results page-stack" aria-labelledby="results-heading" data-completion-results>
   <header class="page-header">
     <p><a href="/work?card={{ card.id | urlencode }}&amp;realm={{ card.realm_id | urlencode }}">← {{ card.title }}</a></p>
@@ -46,3 +48,5 @@
     {% for receipt in acceptance_receipts %}<p>{{ receipt.outcome }} · {{ receipt.actor }} · {{ receipt.recorded_at }} · Subject {{ receipt.subject_revision }}</p>{% else %}<p>No independently recorded acceptance receipt.</p>{% endfor %}
   </aside>
 </section>
+{% endset %}
+{{ page_layout(main=main, class='page-results') }}
