@@ -1312,6 +1312,19 @@ a:not([class]):hover { text-decoration: underline; }
   flex: 0 0 auto;
 }
 
+/* Single navigation/list panels share the shell dividers. Keep panel content
+   padding while removing only the wrapper gutter and freestanding card frame. */
+.page-sidebar-flush {
+  padding: 0;
+}
+
+.page-sidebar-flush > .panel {
+  min-height: 100%;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  box-shadow: none;
+}
+
 .page-sidebar-left {
   width: var(--pa-sidebar-left-width);
   border-right: 1px solid var(--pa-border);
